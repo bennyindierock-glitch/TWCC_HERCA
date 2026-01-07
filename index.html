@@ -1,0 +1,298 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<title>TWCC–HERCA Automotriz | Dashboard</title>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+
+<style>
+:root{
+    --primary:#0b3c5d;
+    --secondary:#328cc1;
+    --bg:#f1f5f9;
+    --card:#ffffff;
+    --text:#1f2933;
+}
+
+*{box-sizing:border-box}
+
+body{
+    margin:0;
+    font-family:'Segoe UI',Roboto,Arial,sans-serif;
+    background:var(--bg);
+    color:var(--text);
+}
+
+header{
+    background:linear-gradient(90deg,var(--primary),var(--secondary));
+    color:#fff;
+    padding:20px;
+}
+
+header h1{
+    margin:0;
+    font-size:22px;
+}
+
+.container{
+    max-width:1400px;
+    margin:auto;
+    padding:20px;
+    display:grid;
+    grid-template-columns:1fr 1fr;
+    gap:20px;
+}
+
+.card{
+    background:var(--card);
+    border-radius:10px;
+    padding:20px;
+    box-shadow:0 8px 20px rgba(0,0,0,.05);
+}
+
+.card h2{
+    margin-top:0;
+    font-size:18px;
+    border-bottom:2px solid var(--bg);
+    padding-bottom:8px;
+}
+
+label{
+    font-size:13px;
+    margin-top:10px;
+    display:block;
+}
+
+input,select{
+    width:100%;
+    padding:8px;
+    border-radius:6px;
+    border:1px solid #ccc;
+    margin-top:4px;
+}
+
+input[readonly]{
+    background:#e9f2fa;
+    font-weight:bold;
+}
+
+button{
+    background:var(--primary);
+    color:#fff;
+    border:none;
+    padding:10px 15px;
+    border-radius:6px;
+    cursor:pointer;
+    margin-top:15px;
+}
+
+button.secondary{
+    background:#64748b;
+}
+
+button:hover{
+    opacity:.9;
+}
+
+.kpi{
+    display:flex;
+    gap:20px;
+    margin-top:15px;
+}
+
+.kpi div{
+    flex:1;
+    background:#f8fafc;
+    border-radius:8px;
+    padding:10px;
+    text-align:center;
+}
+
+.kpi span{
+    display:block;
+    font-size:22px;
+    font-weight:bold;
+    color:var(--primary);
+}
+
+.table-card{
+    grid-column:1 / -1;
+}
+
+table{
+    width:100%;
+    border-collapse:collapse;
+    font-size:13px;
+}
+
+thead{
+    background:var(--primary);
+    color:#fff;
+}
+
+th,td{
+    padding:8px;
+    border-bottom:1px solid #e5e7eb;
+    text-align:center;
+}
+
+tbody tr:hover{
+    background:#f1f5f9;
+}
+
+.table-container{
+    max-height:300px;
+    overflow:auto;
+    margin-top:10px;
+}
+
+@media(max-width:900px){
+    .container{
+        grid-template-columns:1fr;
+    }
+}
+</style>
+</head>
+
+<body>
+
+<header>
+<h1>TWCC–HERCA · Industria Automotriz · IATF 16949</h1>
+</header>
+
+<div class="container">
+
+<div class="card">
+<h2>Proceso</h2>
+<label>Proceso</label><input id="proceso">
+<label>Operación</label><input id="operacion">
+</div>
+
+<div class="card">
+<h2>Factores TWCC</h2>
+
+<label>Complejidad</label>
+<select id="comp">
+<option value="0.5">Baja</option>
+<option value="1">Media</option>
+<option value="2">Alta</option>
+</select>
+
+<label>Experiencia del operador</label>
+<select id="exp">
+<option value="0.5">Alta</option>
+<option value="1">Media</option>
+<option value="2">Baja</option>
+</select>
+
+<label>Condiciones de trabajo</label>
+<select id="cond">
+<option value="0.7">Óptimas</option>
+<option value="1">Aceptables</option>
+<option value="1.5">Deficientes</option>
+</select>
+
+<button onclick="guardarRegistro()">Calcular y Guardar</button>
+
+<div class="kpi">
+<div>HEP<span id="hep">–</span></div>
+<div>RPN<span id="rpn">–</span></div>
+</div>
+</div>
+
+<div class="card">
+<h2>AMEF</h2>
+<label>Severidad</label><input id="sev" type="number" min="1" max="10">
+<label>Ocurrencia</label><input id="ocu" type="number" min="1" max="10">
+<label>Detección</label><input id="det" type="number" min="1" max="10">
+</div>
+
+<div class="card">
+<h2>Exportación</h2>
+<button onclick="exportarExcel()">📊 Excel</button>
+<button class="secondary" onclick="exportarPDF()">📄 PDF</button>
+</div>
+
+<div class="card table-card">
+<h2>Historial de Análisis</h2>
+<div class="table-container">
+<table>
+<thead>
+<tr>
+<th>Fecha</th>
+<th>Proceso</th>
+<th>Operación</th>
+<th>HEP</th>
+<th>RPN</th>
+</tr>
+</thead>
+<tbody id="tabla"></tbody>
+</table>
+</div>
+</div>
+
+</div>
+
+<script>
+let historial = JSON.parse(localStorage.getItem("twccHistorial")) || [];
+
+function guardarRegistro(){
+    let base = 0.001;
+    let hep = base * comp.value * exp.value * cond.value;
+    let rpn = sev.value * ocu.value * det.value;
+
+    document.getElementById("hep").innerText = hep.toExponential(2);
+    document.getElementById("rpn").innerText = rpn;
+
+    historial.push({
+        fecha:new Date().toLocaleString(),
+        proceso:proceso.value,
+        operacion:operacion.value,
+        hep:hep.toExponential(2),
+        rpn:rpn
+    });
+
+    localStorage.setItem("twccHistorial",JSON.stringify(historial));
+    cargarTabla();
+}
+
+function cargarTabla(){
+    tabla.innerHTML="";
+    historial.forEach(r=>{
+        tabla.innerHTML+=`
+        <tr>
+            <td>${r.fecha}</td>
+            <td>${r.proceso}</td>
+            <td>${r.operacion}</td>
+            <td>${r.hep}</td>
+            <td>${r.rpn}</td>
+        </tr>`;
+    });
+}
+
+function exportarExcel(){
+    let ws=XLSX.utils.json_to_sheet(historial);
+    let wb=XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb,ws,"TWCC");
+    XLSX.writeFile(wb,"TWCC_HERCA_Automotriz.xlsx");
+}
+
+function exportarPDF(){
+    const {jsPDF}=window.jspdf;
+    let pdf=new jsPDF("l");
+    pdf.text("Historial TWCC–HERCA Automotriz",10,10);
+    let y=20;
+    historial.forEach(r=>{
+        pdf.text(`${r.fecha} | ${r.proceso} | ${r.operacion} | HEP:${r.hep} | RPN:${r.rpn}`,10,y);
+        y+=7;
+    });
+    pdf.save("TWCC_HERCA_Automotriz.pdf");
+}
+
+cargarTabla();
+</script>
+
+</body>
+</html>
